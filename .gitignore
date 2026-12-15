@@ -1,0 +1,22 @@
+# Variables de entorno y secretos
+.env
+.env.*
+*.local
+
+# Java / Maven
+backend/target/
+*.jar
+*.war
+.mvn/timing.properties
+
+# Node / Vite / PWA
+frontend/node_modules/
+frontend/dist/
+frontend/dev-dist/
+
+# IDEs y Sistema
+.vscode/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db

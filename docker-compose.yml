@@ -1,0 +1,16 @@
+services:
+  postgres-db:
+    image: postgres:16-alpine
+    container_name: finanzas-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: finanzas_db
+      POSTGRES_USER: admin_finanzas
+      POSTGRES_PASSWORD: "050205"
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:
