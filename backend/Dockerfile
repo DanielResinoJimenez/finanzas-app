@@ -10,4 +10,4 @@ FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 COPY --from=build /app/target/*.jar app.jar
 EXPOSE 10000
-ENTRYPOINT ["java", "-Xmx350m", "-Xms128m", "-XX:+UseSerialGC", "-Dserver.port=${PORT:10000}", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-Xmx350m", "-Xms128m", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-jar", "app.jar"]
