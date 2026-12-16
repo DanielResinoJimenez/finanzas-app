@@ -34,6 +34,7 @@ export interface CreateTransactionPayload {
   amount: number;
   category: string;
   description?: string;
+  transactionDate?: string;
 }
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
@@ -65,6 +66,9 @@ async function handleResponse<T>(res: Response): Promise<T> {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.message || 'Error en la petición');
   }
+  if (res.status === 204) {
+    return undefined as T;
+  }
   return res.json();
 }
 
@@ -95,5 +99,22 @@ export const financeApi = {
       body: JSON.stringify(payload),
     });
     return handleResponse<Transaction>(res);
+  },
+
+  async updateTransaction(id: number, payload: CreateTransactionPayload): Promise<Transaction> {
+    const res = await fetch(`${API_BASE}/api/transactions/${id}`, {
+      method: 'PUT',
+      headers: getHeaders(),
+      body: JSON.stringify(payload),
+    });
+    return handleResponse<Transaction>(res);
+  },
+
+  async deleteTransaction(id: number): Promise<void> {
+    const res = await fetch(`${API_BASE}/api/transactions/${id}`, {
+      method: 'DELETE',
+      headers: getHeaders(),
+    });
+    return handleResponse<void>(res);
   },
 };
