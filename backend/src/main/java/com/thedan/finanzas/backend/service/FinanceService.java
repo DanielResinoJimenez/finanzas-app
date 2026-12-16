@@ -82,7 +82,6 @@ public class FinanceService {
                 targetAccount.setBalance(targetAccount.getBalance().add(amount));
                 accountRepository.save(targetAccount);
 
-                // Registramos también el movimiento de entrada en la cuenta destino
                 Transaction incomingTransfer = Transaction.builder()
                         .account(targetAccount)
                         .type(TransactionType.INCOME)
@@ -108,5 +107,66 @@ public class FinanceService {
                 .build();
 
         return TransactionResponse.fromEntity(transactionRepository.save(transaction));
+    }
+
+    @Transactional
+    public TransactionResponse updateTransaction(Long id, CreateTransactionRequest request) {
+        Transaction existing = transactionRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Movimiento no encontrado"));
+
+        // 1. Revertir el impacto económico del movimiento original en su cuenta
+        Account oldAccount = existing.getAccount();
+        revertBalanceEffect(oldAccount, existing.getType(), existing.getAmount());
+        accountRepository.save(oldAccount);
+
+        // 2. Validar y aplicar el nuevo estado
+        Account newAccount = accountRepository.findById(request.accountId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Cuenta no encontrada"));
+
+        BigDecimal newAmount = request.amount();
+        TransactionType newType = request.type();
+
+        if (newType == TransactionType.EXPENSE || newType == TransactionType.TRANSFER) {
+            if (newAccount.getBalance().compareTo(newAmount) < 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Saldo insuficiente en " + newAccount.getName());
+            }
+            newAccount.setBalance(newAccount.getBalance().subtract(newAmount));
+        } else if (newType == TransactionType.INCOME) {
+            newAccount.setBalance(newAccount.getBalance().add(newAmount));
+        }
+
+        accountRepository.save(newAccount);
+
+        existing.setAccount(newAccount);
+        existing.setType(newType);
+        existing.setAmount(newAmount);
+        existing.setCategory(request.category());
+        existing.setDescription(request.description());
+        if (request.transactionDate() != null) {
+            existing.setTransactionDate(request.transactionDate());
+        }
+
+        return TransactionResponse.fromEntity(transactionRepository.save(existing));
+    }
+
+    @Transactional
+    public void deleteTransaction(Long id) {
+        Transaction existing = transactionRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Movimiento no encontrado"));
+
+        Account account = existing.getAccount();
+        revertBalanceEffect(account, existing.getType(), existing.getAmount());
+        accountRepository.save(account);
+
+        transactionRepository.delete(existing);
+    }
+
+    private void revertBalanceEffect(Account account, TransactionType type, BigDecimal amount) {
+        if (type == TransactionType.INCOME) {
+            account.setBalance(account.getBalance().subtract(amount));
+        } else {
+            // Tanto EXPENSE como TRANSFER restaron saldo de la cuenta origen al crearse
+            account.setBalance(account.getBalance().add(amount));
+        }
     }
 }

@@ -27,4 +27,17 @@ public class TransactionController {
     public TransactionResponse createTransaction(@Valid @RequestBody CreateTransactionRequest request) {
         return financeService.registerTransaction(request);
     }
+
+    @PutMapping("/{id}")
+    public TransactionResponse updateTransaction(
+            @PathVariable Long id,
+            @Valid @RequestBody CreateTransactionRequest request) {
+        return financeService.updateTransaction(id, request);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteTransaction(@PathVariable Long id) {
+        financeService.deleteTransaction(id);
+    }
 }
