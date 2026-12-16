@@ -12,7 +12,8 @@ import java.util.Map;
 public class HealthController {
 
     @GetMapping
-    public ResponseEntity> health() {
-        return ResponseEntity.ok(Map.of("status", "UP"));
+    public ResponseEntity<String> health() {
+        return ResponseEntity.ok("UP");
     }
+
 }
