@@ -579,3 +579,51 @@ button:hover {
     font-size: 0.82rem;
   }
 }
+
+/* ===== Selección múltiple de movimientos ===== */
+.tx-item-selectable {
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+  user-select: none;
+}
+
+.tx-item-selected {
+  border-color: var(--primary);
+  background: rgba(59, 130, 246, 0.14);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.selection-bar {
+  position: fixed;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92vw, 540px);
+  background: rgba(15, 23, 42, 0.96);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--primary);
+  border-radius: 14px;
+  padding: 0.85rem 1rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  z-index: 50;
+}
+
+.selection-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.selection-count {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.selection-breakdown {
+  font-size: 0.72rem;
+  color: var(--muted);
+}

@@ -96,6 +96,9 @@ export function App() {
   const [calendarYear, setCalendarYear] = useState(new Date().getFullYear());
   const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
 
+  // Selección múltiple de movimientos para sumatorio rápido
+  const [selectedTxIds, setSelectedTxIds] = useState<number[]>([]);
+
   // Desplegables de formularios
   const [isTxOpen, setIsTxOpen] = useState(false);
   const [isAccOpen, setIsAccOpen] = useState(false);
@@ -222,6 +225,29 @@ export function App() {
       net: income - expense,
     };
   }, [transactions, selectedAccountId, summaryScope, currentMonth, currentYear]);
+
+  const toggleSelectTx = (id: number) => {
+    setSelectedTxIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const selectedTxSummary = useMemo(() => {
+    let income = 0;
+    let expense = 0;
+    transactions.forEach((tx) => {
+      if (!selectedTxIds.includes(tx.id)) return;
+      const amt = Number(tx.amount);
+      if (tx.type === 'INCOME') income += amt;
+      else expense += amt;
+    });
+    return {
+      count: selectedTxIds.length,
+      income,
+      expense,
+      net: income - expense,
+    };
+  }, [transactions, selectedTxIds]);
 
   // Mapa de movimientos por día para el calendario anual
   const dayMap = useMemo(() => {
@@ -885,61 +911,104 @@ export function App() {
         {visibleTransactions.length === 0 ? (
           <div className="empty-state">No hay movimientos registrados en esta vista.</div>
         ) : (
-          visibleTransactions.map((tx) => (
-            <div key={tx.id} className="tx-item">
-              <div className="tx-meta">
-                <strong>
-                  {tx.category} {tx.description ? `· ${tx.description}` : ''}
-                </strong>
-                <small>
-                  {tx.accountName} ·{' '}
-                  {new Date(tx.transactionDate).toLocaleString('es-ES', {
-                    day: '2-digit',
-                    month: '2-digit',
-                    year: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </small>
-              </div>
-
-              <div className="tx-right">
-                <div
-                  className={
-                    tx.type === 'INCOME'
-                      ? 'amount-income'
-                      : tx.type === 'EXPENSE'
-                      ? 'amount-expense'
-                      : 'amount-transfer'
-                  }
-                >
-                  {tx.type === 'INCOME' ? '+' : '-'}
-                  {formatEur(Number(tx.amount))}
+          visibleTransactions.map((tx) => {
+            const isSelected = selectedTxIds.includes(tx.id);
+            return (
+              <div
+                key={tx.id}
+                className={`tx-item tx-item-selectable ${isSelected ? 'tx-item-selected' : ''}`}
+                onClick={() => toggleSelectTx(tx.id)}
+              >
+                <div className="tx-meta">
+                  <strong>
+                    {tx.category} {tx.description ? `· ${tx.description}` : ''}
+                  </strong>
+                  <small>
+                    {tx.accountName} ·{' '}
+                    {new Date(tx.transactionDate).toLocaleString('es-ES', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      year: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </small>
                 </div>
 
-                <div className="tx-actions">
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    title="Editar movimiento"
-                    onClick={() => handleStartEdit(tx)}
+                <div className="tx-right">
+                  <div
+                    className={
+                      tx.type === 'INCOME'
+                        ? 'amount-income'
+                        : tx.type === 'EXPENSE'
+                        ? 'amount-expense'
+                        : 'amount-transfer'
+                    }
                   >
-                    <Pencil size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn icon-btn-danger"
-                    title="Eliminar movimiento"
-                    onClick={() => handleDeleteTransaction(tx)}
-                  >
-                    <Trash2 size={15} />
-                  </button>
+                    {tx.type === 'INCOME' ? '+' : '-'}
+                    {formatEur(Number(tx.amount))}
+                  </div>
+
+                  <div className="tx-actions">
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      title="Editar movimiento"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleStartEdit(tx);
+                      }}
+                    >
+                      <Pencil size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn icon-btn-danger"
+                      title="Eliminar movimiento"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteTransaction(tx);
+                      }}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
+      {selectedTxSummary.count > 0 && (
+        <div className="selection-bar">
+          <div className="selection-info">
+            <span className="selection-count">
+              {selectedTxSummary.count}{' '}
+              {selectedTxSummary.count === 1 ? 'seleccionado' : 'seleccionados'}
+            </span>
+            <strong
+              className={
+                selectedTxSummary.net >= 0 ? 'amount-income' : 'amount-expense'
+              }
+            >
+              Total: {selectedTxSummary.net >= 0 ? '+' : ''}
+              {formatEur(selectedTxSummary.net)}
+            </strong>
+            {(selectedTxSummary.income > 0 && selectedTxSummary.expense > 0) && (
+              <small className="selection-breakdown">
+                +{formatEur(selectedTxSummary.income)} / -{formatEur(selectedTxSummary.expense)}
+              </small>
+            )}
+          </div>
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => setSelectedTxIds([])}
+          >
+            <X size={15} /> Limpiar
+          </button>
+        </div>
+      )}
     </div>
   );
 }
