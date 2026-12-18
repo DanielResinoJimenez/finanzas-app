@@ -333,3 +333,249 @@ button:hover {
   border-radius: 10px;
   margin-bottom: 1rem;
 }
+/* ===== Barra de progreso de Nómina ===== */
+.budget-card,
+.summary-card {
+  margin-bottom: 1.25rem;
+}
+
+.budget-header,
+.summary-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+}
+
+.muted-text {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.budget-edit-row {
+  display: flex;
+  flex-direction: row;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+}
+
+.budget-edit-row input {
+  flex: 1;
+}
+
+.progress-track {
+  width: 100%;
+  height: 12px;
+  background: #0f172a;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  margin-bottom: 0.9rem;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.progress-safe {
+  background: linear-gradient(90deg, #059669, #10b981);
+}
+
+.progress-warning {
+  background: linear-gradient(90deg, #d97706, #f59e0b);
+}
+
+.progress-danger {
+  background: linear-gradient(90deg, #dc2626, #ef4444);
+}
+
+.budget-stats,
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.65rem;
+}
+
+.budget-stats > div,
+.summary-box {
+  background: #0f172a;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.budget-stats small,
+.summary-box small {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.budget-stats strong,
+.summary-box strong {
+  font-size: 0.95rem;
+}
+
+/* ===== Sumatorio Selector ===== */
+.scope-pills {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.scope-pill {
+  background: #0f172a;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.scope-pill-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+/* ===== Calendario Anual ===== */
+.calendar-controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.calendar-legend {
+  display: flex;
+  justify-content: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.calendar-legend span {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.legend-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.dot-income {
+  background: var(--green);
+}
+
+.dot-expense {
+  background: var(--red);
+}
+
+.dot-both {
+  background: linear-gradient(135deg, var(--green) 50%, var(--red) 50%);
+}
+
+.calendar-year-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.85rem;
+}
+
+.calendar-month {
+  background: #0f172a;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.7rem;
+}
+
+.calendar-month-title {
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 700;
+  margin-bottom: 0.45rem;
+}
+
+.calendar-weekdays,
+.calendar-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+}
+
+.calendar-weekdays span {
+  text-align: center;
+  font-size: 0.65rem;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.calendar-day {
+  padding: 0;
+  height: 26px;
+  font-size: 0.7rem;
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.calendar-day-blank {
+  height: 26px;
+}
+
+.day-income {
+  background: var(--green);
+  color: #052e16;
+  font-weight: 700;
+}
+
+.day-expense {
+  background: var(--red);
+  color: #fff;
+  font-weight: 700;
+}
+
+.day-both {
+  background: linear-gradient(135deg, var(--green) 50%, var(--red) 50%);
+  color: #fff;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+
+.day-selected {
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 2px var(--primary);
+}
+
+.calendar-day-detail {
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border);
+}
+
+.calendar-detail-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+@media (max-width: 480px) {
+  .budget-stats strong,
+  .summary-box strong {
+    font-size: 0.82rem;
+  }
+}

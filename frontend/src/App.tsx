@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Wallet,
   Landmark,
@@ -8,10 +8,13 @@ import {
   PlusCircle,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   Pencil,
   Trash2,
   X,
   Filter,
+  CalendarDays,
 } from 'lucide-react';
 import {
   financeApi,
@@ -25,6 +28,14 @@ import './App.css';
 
 const CACHE_ACCOUNTS_KEY = 'finanzas_cache_accounts';
 const CACHE_TXS_KEY = 'finanzas_cache_txs';
+const CUSTOM_BUDGET_KEY = 'finanzas_monthly_budget_override';
+
+const MONTH_NAMES = [
+  'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+  'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
+];
+
+const WEEKDAYS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 
 function toDatetimeLocalValue(isoString: string): string {
   const date = new Date(isoString);
@@ -33,12 +44,20 @@ function toDatetimeLocalValue(isoString: string): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+function toDayKey(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function formatEur(value: number): string {
+  return value.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
+}
+
 export function App() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(!!authStorage.getToken());
   const [loginUser, setLoginUser] = useState('dresinoj');
   const [loginPass, setLoginPass] = useState('');
 
-  // Carga instantánea desde caché local mientras sincroniza con el servidor
   const [accounts, setAccounts] = useState<Account[]>(() => {
     try {
       const cached = localStorage.getItem(CACHE_ACCOUNTS_KEY);
@@ -60,10 +79,24 @@ export function App() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Filtro activo por cuenta (null = mostrar todas)
+  // Filtros y vistas
   const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
+  const [summaryScope, setSummaryScope] = useState<'MONTH' | 'YEAR' | 'ALL'>('MONTH');
 
-  // Estados de desplegables (minimizados por defecto)
+  // Presupuesto manual opcional para la barra de nómina
+  const [customBudget, setCustomBudget] = useState<number | null>(() => {
+    const saved = localStorage.getItem(CUSTOM_BUDGET_KEY);
+    return saved ? Number(saved) : null;
+  });
+  const [isEditingBudget, setIsEditingBudget] = useState(false);
+  const [budgetInput, setBudgetInput] = useState('');
+
+  // Calendario anual
+  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+  const [calendarYear, setCalendarYear] = useState(new Date().getFullYear());
+  const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
+
+  // Desplegables de formularios
   const [isTxOpen, setIsTxOpen] = useState(false);
   const [isAccOpen, setIsAccOpen] = useState(false);
 
@@ -116,6 +149,100 @@ export function App() {
     }
   }, [isAuthenticated]);
 
+  // Cálculos de Nómina / Mes actual
+  const now = new Date();
+  const currentMonth = now.getMonth();
+  const currentYear = now.getFullYear();
+
+  const monthlyStats = useMemo(() => {
+    let nominaIncome = 0;
+    let totalMonthIncome = 0;
+    let totalMonthExpense = 0;
+
+    transactions.forEach((tx) => {
+      const d = new Date(tx.transactionDate);
+      if (d.getMonth() !== currentMonth || d.getFullYear() !== currentYear) return;
+
+      const amt = Number(tx.amount);
+      if (tx.type === 'INCOME') {
+        totalMonthIncome += amt;
+        const cat = tx.category.toLowerCase();
+        if (cat.includes('nomina') || cat.includes('nómina') || cat.includes('sueldo')) {
+          nominaIncome += amt;
+        }
+      } else if (tx.type === 'EXPENSE') {
+        totalMonthExpense += amt;
+      }
+    });
+
+    const baseBudget = customBudget && customBudget > 0
+      ? customBudget
+      : nominaIncome > 0
+      ? nominaIncome
+      : totalMonthIncome;
+
+    const spentPercent = baseBudget > 0 ? Math.min(100, (totalMonthExpense / baseBudget) * 100) : 0;
+    const remaining = baseBudget - totalMonthExpense;
+    const saved = totalMonthIncome - totalMonthExpense;
+
+    return {
+      nominaIncome,
+      totalMonthIncome,
+      totalMonthExpense,
+      baseBudget,
+      spentPercent,
+      remaining,
+      saved,
+    };
+  }, [transactions, currentMonth, currentYear, customBudget]);
+
+  // Sumatorio global / anual / mensual (respetando filtro de cuenta si hay uno)
+  const summaryStats = useMemo(() => {
+    let income = 0;
+    let expense = 0;
+
+    transactions.forEach((tx) => {
+      if (selectedAccountId !== null && tx.accountId !== selectedAccountId) return;
+      const d = new Date(tx.transactionDate);
+      if (summaryScope === 'MONTH' && (d.getMonth() !== currentMonth || d.getFullYear() !== currentYear)) {
+        return;
+      }
+      if (summaryScope === 'YEAR' && d.getFullYear() !== currentYear) {
+        return;
+      }
+
+      const amt = Number(tx.amount);
+      if (tx.type === 'INCOME') income += amt;
+      else if (tx.type === 'EXPENSE') expense += amt;
+    });
+
+    return {
+      income,
+      expense,
+      net: income - expense,
+    };
+  }, [transactions, selectedAccountId, summaryScope, currentMonth, currentYear]);
+
+  // Mapa de movimientos por día para el calendario anual
+  const dayMap = useMemo(() => {
+    const map: Record<string, { hasIncome: boolean; hasExpense: boolean; txs: Transaction[] }> = {};
+
+    transactions.forEach((tx) => {
+      if (tx.type === 'TRANSFER') return; // En el calendario solo marcamos ingresos y gastos reales
+      const d = new Date(tx.transactionDate);
+      if (d.getFullYear() !== calendarYear) return;
+      const key = toDayKey(d);
+      if (!map[key]) {
+        map[key] = { hasIncome: false, hasExpense: false, txs: [] };
+      }
+      if (tx.type === 'INCOME') map[key].hasIncome = true;
+      if (tx.type === 'EXPENSE') map[key].hasExpense = true;
+      map[key].txs.push(tx);
+    });
+
+    return map;
+  }, [transactions, calendarYear]);
+
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     authStorage.saveCredentials(loginUser, loginPass);
@@ -162,6 +289,19 @@ export function App() {
   }
 
   const totalBalance = accounts.reduce((sum, acc) => sum + Number(acc.balance), 0);
+
+  const handleSaveCustomBudget = (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = parseFloat(budgetInput);
+    if (!Number.isNaN(val) && val > 0) {
+      setCustomBudget(val);
+      localStorage.setItem(CUSTOM_BUDGET_KEY, String(val));
+    } else {
+      setCustomBudget(null);
+      localStorage.removeItem(CUSTOM_BUDGET_KEY);
+    }
+    setIsEditingBudget(false);
+  };
 
   const resetTxForm = () => {
     setEditingTxId(null);
@@ -250,10 +390,7 @@ export function App() {
 
   const handleDeleteTransaction = async (tx: Transaction) => {
     const confirmed = window.confirm(
-      `¿Eliminar "${tx.category}" (${Number(tx.amount).toLocaleString('es-ES', {
-        style: 'currency',
-        currency: 'EUR',
-      })})? El saldo de la cuenta se recalculará automáticamente.`
+      `¿Eliminar "${tx.category}" (${formatEur(Number(tx.amount))})? El saldo de la cuenta se recalculará automáticamente.`
     );
     if (!confirmed) return;
 
@@ -275,12 +412,19 @@ export function App() {
     return <Landmark size={18} />;
   };
 
-  // Filtrado por cuenta seleccionada + orden cronológico descendente
   const visibleTransactions = [...transactions]
     .filter((tx) => (selectedAccountId === null ? true : tx.accountId === selectedAccountId))
     .sort((a, b) => new Date(b.transactionDate).getTime() - new Date(a.transactionDate).getTime());
 
   const selectedAccount = accounts.find((a) => a.id === selectedAccountId);
+  const selectedDayData = selectedDayKey ? dayMap[selectedDayKey] : null;
+
+  const progressColorClass =
+    monthlyStats.spentPercent >= 85
+      ? 'progress-danger'
+      : monthlyStats.spentPercent >= 60
+      ? 'progress-warning'
+      : 'progress-safe';
 
   return (
     <div className="container">
@@ -289,10 +433,7 @@ export function App() {
           <h2>Mis Finanzas</h2>
           {isSyncing && <span className="sync-dot" title="Sincronizando..." />}
         </div>
-        <button
-          onClick={handleLogout}
-          className="btn-ghost"
-        >
+        <button onClick={handleLogout} className="btn-ghost">
           <LogOut size={15} /> Salir
         </button>
       </header>
@@ -301,7 +442,110 @@ export function App() {
 
       <div className="total-banner">
         <span>Patrimonio Total Disponible</span>
-        <h1>{totalBalance.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })}</h1>
+        <h1>{formatEur(totalBalance)}</h1>
+      </div>
+
+      {/* BARRA DE PROGRESO DE NÓMINA / PRESUPUESTO DEL MES */}
+      <div className="card budget-card">
+        <div className="budget-header">
+          <div>
+            <h3>Control de Nómina · {MONTH_NAMES[currentMonth]}</h3>
+            <small className="muted-text">
+              {customBudget
+                ? 'Presupuesto manual fijado'
+                : monthlyStats.nominaIncome > 0
+                ? 'Calculado desde tu ingreso de Nómina'
+                : 'Calculado desde tus ingresos del mes'}
+            </small>
+          </div>
+          <button
+            type="button"
+            className="icon-btn"
+            title="Fijar presupuesto manual"
+            onClick={() => {
+              setBudgetInput(customBudget ? String(customBudget) : '');
+              setIsEditingBudget((prev) => !prev);
+            }}
+          >
+            <Pencil size={14} />
+          </button>
+        </div>
+
+        {isEditingBudget && (
+          <form className="budget-edit-row" onSubmit={handleSaveCustomBudget}>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              placeholder="Ej. 1500 (vacío = automático)"
+              value={budgetInput}
+              onChange={(e) => setBudgetInput(e.target.value)}
+            />
+            <button type="submit">Aplicar</button>
+          </form>
+        )}
+
+        <div className="progress-track">
+          <div
+            className={`progress-fill ${progressColorClass}`}
+            style={{ width: `${monthlyStats.spentPercent}%` }}
+          />
+        </div>
+
+        <div className="budget-stats">
+          <div>
+            <small>Disponible mes</small>
+            <strong className={monthlyStats.remaining >= 0 ? 'amount-income' : 'amount-expense'}>
+              {formatEur(monthlyStats.remaining)}
+            </strong>
+          </div>
+          <div>
+            <small>Gastado ({monthlyStats.spentPercent.toFixed(0)}%)</small>
+            <strong className="amount-expense">{formatEur(monthlyStats.totalMonthExpense)}</strong>
+          </div>
+          <div>
+            <small>Ahorrado mes</small>
+            <strong className={monthlyStats.saved >= 0 ? 'amount-income' : 'amount-expense'}>
+              {formatEur(monthlyStats.saved)}
+            </strong>
+          </div>
+        </div>
+      </div>
+
+      {/* SUMATORIO (INGRESOS - GASTOS) */}
+      <div className="card summary-card">
+        <div className="summary-header">
+          <h3>Sumatorio de Movimientos</h3>
+          <div className="scope-pills">
+            {(['MONTH', 'YEAR', 'ALL'] as const).map((scope) => (
+              <button
+                key={scope}
+                type="button"
+                className={`scope-pill ${summaryScope === scope ? 'scope-pill-active' : ''}`}
+                onClick={() => setSummaryScope(scope)}
+              >
+                {scope === 'MONTH' ? 'Mes' : scope === 'YEAR' ? 'Año' : 'Todo'}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="summary-grid">
+          <div className="summary-box">
+            <small>Ingresos (+)</small>
+            <strong className="amount-income">{formatEur(summaryStats.income)}</strong>
+          </div>
+          <div className="summary-box">
+            <small>Gastos (-)</small>
+            <strong className="amount-expense">{formatEur(summaryStats.expense)}</strong>
+          </div>
+          <div className="summary-box">
+            <small>Balance Neto</small>
+            <strong className={summaryStats.net >= 0 ? 'amount-income' : 'amount-expense'}>
+              {summaryStats.net >= 0 ? '+' : ''}
+              {formatEur(summaryStats.net)}
+            </strong>
+          </div>
+        </div>
       </div>
 
       {/* Tarjetas de cuentas clickables para filtrar */}
@@ -320,12 +564,7 @@ export function App() {
                 <span>{acc.name}</span>
                 {renderIcon(acc.type)}
               </div>
-              <div className="balance">
-                {Number(acc.balance).toLocaleString('es-ES', {
-                  style: 'currency',
-                  currency: acc.currency,
-                })}
-              </div>
+              <div className="balance">{formatEur(Number(acc.balance))}</div>
               {isSelected && <small className="filter-badge">Filtrando esta cuenta</small>}
             </div>
           );
@@ -497,6 +736,133 @@ export function App() {
         </div>
       </div>
 
+      {/* CALENDARIO ANUAL DESPLEGABLE */}
+      <div className="card accordion-card" style={{ marginBottom: '1.75rem' }}>
+        <button
+          type="button"
+          className="accordion-header"
+          onClick={() => setIsCalendarOpen((prev) => !prev)}
+        >
+          <span className="accordion-title">
+            <CalendarDays size={18} color="var(--amber)" />
+            Calendario Anual ({calendarYear})
+          </span>
+          {isCalendarOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+        </button>
+
+        {isCalendarOpen && (
+          <div className="accordion-body">
+            <div className="calendar-controls">
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => {
+                  setCalendarYear((y) => y - 1);
+                  setSelectedDayKey(null);
+                }}
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <strong>{calendarYear}</strong>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => {
+                  setCalendarYear((y) => y + 1);
+                  setSelectedDayKey(null);
+                }}
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+
+            <div className="calendar-legend">
+              <span><i className="legend-dot dot-income" /> Ingresos</span>
+              <span><i className="legend-dot dot-expense" /> Gastos</span>
+              <span><i className="legend-dot dot-both" /> Ambos</span>
+            </div>
+
+            <div className="calendar-year-grid">
+              {MONTH_NAMES.map((monthName, monthIndex) => {
+                const daysInMonth = new Date(calendarYear, monthIndex + 1, 0).getDate();
+                const firstDayJs = new Date(calendarYear, monthIndex, 1).getDay();
+                const leadingBlanks = (firstDayJs + 6) % 7; // Lunes = 0
+
+                return (
+                  <div key={monthName} className="calendar-month">
+                    <div className="calendar-month-title">{monthName}</div>
+                    <div className="calendar-weekdays">
+                      {WEEKDAYS.map((wd) => (
+                        <span key={wd}>{wd}</span>
+                      ))}
+                    </div>
+                    <div className="calendar-days">
+                      {Array.from({ length: leadingBlanks }).map((_, i) => (
+                        <span key={`blank-${i}`} className="calendar-day-blank" />
+                      ))}
+                      {Array.from({ length: daysInMonth }).map((_, dayIdx) => {
+                        const dayNum = dayIdx + 1;
+                        const key = `${calendarYear}-${String(monthIndex + 1).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+                        const info = dayMap[key];
+                        let cls = 'calendar-day';
+                        if (info?.hasIncome && info?.hasExpense) cls += ' day-both';
+                        else if (info?.hasIncome) cls += ' day-income';
+                        else if (info?.hasExpense) cls += ' day-expense';
+                        if (selectedDayKey === key) cls += ' day-selected';
+
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            className={cls}
+                            onClick={() => setSelectedDayKey((prev) => (prev === key ? null : key))}
+                          >
+                            {dayNum}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {selectedDayKey && (
+              <div className="calendar-day-detail">
+                <div className="calendar-detail-header">
+                  <strong>Movimientos del {selectedDayKey.split('-').reverse().join('/')}</strong>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => setSelectedDayKey(null)}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                {!selectedDayData || selectedDayData.txs.length === 0 ? (
+                  <small className="muted-text">No hubo ingresos ni gastos registrados ese día.</small>
+                ) : (
+                  <div className="tx-list" style={{ marginTop: '0.5rem' }}>
+                    {selectedDayData.txs.map((tx) => (
+                      <div key={tx.id} className="tx-item">
+                        <div className="tx-meta">
+                          <strong>{tx.category} {tx.description ? `· ${tx.description}` : ''}</strong>
+                          <small>{tx.accountName}</small>
+                        </div>
+                        <div className={tx.type === 'INCOME' ? 'amount-income' : 'amount-expense'}>
+                          {tx.type === 'INCOME' ? '+' : '-'}
+                          {formatEur(Number(tx.amount))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       {/* Cabecera de movimientos con indicador de filtro activo */}
       <div className="tx-section-header">
         <h3>
@@ -548,10 +914,7 @@ export function App() {
                   }
                 >
                   {tx.type === 'INCOME' ? '+' : '-'}
-                  {Number(tx.amount).toLocaleString('es-ES', {
-                    style: 'currency',
-                    currency: 'EUR',
-                  })}
+                  {formatEur(Number(tx.amount))}
                 </div>
 
                 <div className="tx-actions">
